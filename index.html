@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>YomiFilter — Japanese Incremental Search Demo</title>
+    <style>
+      /* ── Reset & Base ─────────────────────────────────────────────────────── */
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      /* Ensure author-level display rules don't win over the hidden attribute */
+      [hidden] {
+        display: none !important;
+      }
+
+      :root {
+        --bg: #f0f0f0;
+        --surface: #ffffff;
+        --border: #e2e2e2;
+        --accent: #c13a3a;
+        --accent-bg: #c0a6a6;
+        --text: #111827;
+        --muted: #73777f;
+        --highlight: #fde68a;
+        --radius: 4px;
+        --shadow: 0 0.5px 1.5px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.06);
+      }
+
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Yu Gothic UI', 'Segoe UI',
+          sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+      }
+
+      /* ── Layout ───────────────────────────────────────────────────────────── */
+      .page {
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 2rem 1rem 4rem;
+      }
+
+      /* ── Header ───────────────────────────────────────────────────────────── */
+      .header {
+        margin-bottom: 2rem;
+      }
+      .header h1 {
+        font-size: 1.6rem;
+        font-weight: 700;
+        letter-spacing: -0.5px;
+        color: var(--accent);
+        margin-bottom: 0.25rem;
+      }
+      .header p {
+        font-size: 0.9rem;
+        color: var(--muted);
+        line-height: 1.6;
+      }
+
+      /* ── Search bar ───────────────────────────────────────────────────────── */
+      .search-wrap {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background: var(--bg);
+        padding: 0.75rem 0;
+      }
+
+      .search-inner {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        background: var(--surface);
+        border: 1.5px solid var(--border);
+        border-radius: var(--radius);
+        padding: 0.6rem 1rem;
+        box-shadow: var(--shadow);
+        transition: border-color 0.15s;
+      }
+      .search-inner:focus-within {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15);
+      }
+
+      .search-icon {
+        flex-shrink: 0;
+        color: var(--muted);
+        width: 18px;
+        height: 18px;
+      }
+
+      #search-input {
+        flex: 1;
+        border: none;
+        outline: none;
+        font-size: 1.1rem;
+        font-family: inherit;
+        background: transparent;
+        color: var(--text);
+      }
+      #search-input::placeholder {
+        color: var(--muted);
+      }
+
+      .search-count {
+        font-size: 0.85rem;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .search-count strong {
+        color: var(--accent);
+        font-weight: 700;
+      }
+
+      /* ── Conversion hint ──────────────────────────────────────────────────── */
+      .conversion-hint {
+        font-size: 0.82rem;
+        color: var(--muted);
+        margin-top: 0.4rem;
+        min-height: 1.2em;
+        padding: 0 0.25rem;
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+      }
+      .conversion-hint .arrow {
+        opacity: 0.5;
+      }
+      .conversion-hint .kana {
+        font-size: 0.9rem;
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .conversion-hint .romaji-note {
+        background: var(--accent-bg);
+        color: var(--accent);
+        border-radius: 4px;
+        padding: 0.1rem 0.45rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+      }
+
+      /* ── Structured List (Carbon style) ─────────────────────────────────── */
+      .grid {
+        display: flex;
+        flex-direction: column;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow);
+        overflow: hidden;
+      }
+
+      /* Structured List Header */
+      .s-list-header {
+        display: grid;
+        grid-template-columns: 240px 1fr 130px;
+        gap: 1rem;
+        padding: 0.65rem 1.25rem;
+        background: #f4f4f5;
+        border-bottom: 1.5px solid var(--border);
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--muted);
+        user-select: none;
+      }
+
+      /* Structured List Item / Row (Horizontal Card) */
+      .card {
+        background: var(--surface);
+        border: none;
+        border-bottom: 1px solid var(--border);
+        border-radius: 0;
+        padding: 0.75rem 1.25rem;
+        box-shadow: none;
+        cursor: pointer;
+        transition: background 0.12s ease, border-left-color 0.12s ease;
+        user-select: none;
+        display: grid;
+        grid-template-columns: 240px 1fr 130px;
+        gap: 1rem;
+        align-items: center;
+        border-left: 3px solid transparent;
+      }
+      .card:last-child {
+        border-bottom: none;
+      }
+      .card:hover {
+        background: #f8fafc;
+        transform: none;
+        box-shadow: none;
+      }
+      .card.selected {
+        background: var(--accent-bg);
+        border-left-color: var(--accent);
+      }
+      .card:focus {
+        outline: none;
+        background: #eff6ff;
+        border-left-color: var(--accent);
+        box-shadow: inset 0 0 0 1px var(--accent);
+        transform: none;
+      }
+
+      .card-col-main {
+        display: flex;
+        flex-direction: column;
+        gap: 0.15rem;
+        min-width: 0;
+      }
+
+      .card-label {
+        font-size: 0.98rem;
+        font-weight: 600;
+        line-height: 1.3;
+        color: var(--text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .card-reading {
+        font-size: 0.78rem;
+        color: var(--muted);
+        line-height: 1.3;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .card-col-sub {
+        min-width: 0;
+      }
+      .card-sub {
+        font-size: 0.84rem;
+        color: #4b5563;
+        line-height: 1.4;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .card-col-meta {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        justify-content: center;
+        gap: 0.2rem;
+        min-width: 0;
+      }
+
+      mark {
+        background: var(--highlight);
+        color: inherit;
+        border-radius: 2px;
+        padding: 0 2px;
+      }
+
+      /* ── Match badge ──────────────────────────────────────────────────────── */
+      .card-badge {
+        display: inline-block;
+        font-size: 0.68rem;
+        border-radius: 4px;
+        padding: 0.12rem 0.45rem;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .badge-kana {
+        background: #d1fae5;
+        color: #065f46;
+      }
+      .badge-romaji {
+        background: #dbeafe;
+        color: #1e40af;
+      }
+      .badge-direct {
+        background: #fef9c3;
+        color: #713f12;
+      }
+
+      .card-romaji {
+        font-size: 0.72rem;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+
+      /* ── Empty state ──────────────────────────────────────────────────────── */
+      .empty {
+        padding: 3.5rem 1rem;
+        text-align: center;
+        color: var(--muted);
+      }
+      .empty strong {
+        display: block;
+        font-size: 1.05rem;
+        color: var(--text);
+        margin-bottom: 0.4rem;
+      }
+
+      /* ── Responsive Structured List ───────────────────────────────────────── */
+      @media (max-width: 720px) {
+        .s-list-header {
+          display: none;
+        }
+        .card {
+          grid-template-columns: 1fr auto;
+          gap: 0.4rem;
+          padding: 0.75rem 1rem;
+        }
+        .card-col-sub {
+          grid-column: 1 / -1;
+          margin-top: 0.1rem;
+        }
+      }
+
+      /* ── Stable card sub-elements: hide when empty ───────────────────────── */
+      .card-badge:empty,
+      .card-reading:empty,
+      .card-romaji:empty {
+        display: none;
+      }
+
+      /* ── Selected item panel ──────────────────────────────────────────────── */
+      .selection-bar {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        background: var(--accent);
+        color: #fff;
+        padding: 0.75rem 1.5rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 0.9rem;
+        transform: translateY(100%);
+        transition: transform 0.2s ease;
+      }
+      .selection-bar.visible {
+        transform: translateY(0);
+      }
+      .selection-bar strong {
+        font-size: 1rem;
+      }
+      .selection-bar button {
+        background: rgba(255, 255, 255, 0.25);
+        border: none;
+        color: #fff;
+        border-radius: 6px;
+        padding: 0.3rem 0.75rem;
+        cursor: pointer;
+        font-size: 0.85rem;
+      }
+      .selection-bar button:hover {
+        background: rgba(255, 255, 255, 0.4);
+      }
+
+      /* ── Dataset tabs ─────────────────────────────────────────────────────── */
+      .tabs {
+        display: flex;
+        gap: 0.4rem;
+        margin-bottom: 1.25rem;
+        flex-wrap: wrap;
+      }
+      .tab {
+        padding: 0.45rem 1.1rem;
+        border: 1.5px solid var(--border);
+        border-radius: 999px;
+        background: var(--surface);
+        font: inherit;
+        font-size: 0.88rem;
+        color: var(--muted);
+        cursor: pointer;
+        transition: border-color 0.12s, background 0.12s, color 0.12s;
+      }
+      .tab:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      .tab.active {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: #fff;
+        font-weight: 600;
+      }
+
+      /* ── Fetch status ─────────────────────────────────────────────────────── */
+      .fetch-status {
+        font-size: 0.78rem;
+        color: var(--muted);
+        margin-top: 0.3rem;
+        padding: 0 0.25rem;
+        min-height: 1em;
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+      }
+      .fetch-status.loading {
+        color: var(--accent);
+      }
+      .spinner {
+        width: 10px;
+        height: 10px;
+        border: 2px solid currentColor;
+        border-top-color: transparent;
+        border-radius: 50%;
+        animation: spin 0.7s linear infinite;
+        flex-shrink: 0;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      /* ── Card reading placeholder ─────────────────────────────────────────── */
+      .card-reading.pending {
+        opacity: 0.35;
+        font-style: italic;
+      }
+
+      /* ── DOM demo ─────────────────────────────────────────────────────────── */
+      #dom-demo {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+      }
+
+      /* Code snippet showing the connectDOM() call */
+      .dom-code {
+        background: #1e1e2e;
+        color: #cdd6f4;
+        border-radius: var(--radius);
+        padding: 0.85rem 1.2rem;
+        font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+        font-size: 0.78rem;
+        line-height: 1.6;
+        overflow-x: auto;
+        white-space: pre;
+        box-shadow: var(--shadow);
+      }
+      .dom-code .c-key {
+        color: #89b4fa;
+      } /* keyword / method */
+      .dom-code .c-str {
+        color: #a6e3a1;
+      } /* string */
+      .dom-code .c-var {
+        color: #cba6f7;
+      } /* variable */
+
+      /* The table itself – represents "pre-existing markup on the page" */
+      .dom-table {
+        width: 100%;
+        border-collapse: collapse;
+        background: var(--surface);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow);
+        overflow: hidden; /* clip radius corners */
+      }
+      .dom-table thead tr {
+        background: var(--accent);
+        color: #fff;
+      }
+      .dom-table th,
+      .dom-table td {
+        padding: 0.65rem 1rem;
+        text-align: left;
+        font-size: 0.9rem;
+        border-bottom: 1px solid var(--border);
+      }
+      .dom-table th {
+        font-weight: 600;
+        font-size: 0.8rem;
+        letter-spacing: 0.03em;
+      }
+      .dom-table tbody tr:last-child td {
+        border-bottom: none;
+      }
+      .dom-table tbody tr {
+        transition: background 0.1s;
+      }
+      .dom-table tbody tr:hover {
+        background: var(--accent-bg);
+      }
+      /* Rows hidden by the filter */
+      .dom-table tbody tr[hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <div class="header">
+        <h1>YomiFilter — Japanese Incremental Search</h1>
+        <p>
+          ローマ字入力の途中でも日本語リストにマッチするインクリメンタルフィルター。<br />
+          例: <code>tok</code> → 東京都 &nbsp;|&nbsp; <code>osaka</code> → 大阪府 &nbsp;|&nbsp;
+          <code>si</code> → し含む県 &nbsp;|&nbsp; <code>きょ</code> → 京都・東京
+        </p>
+      </div>
+
+      <div class="tabs" id="tabs"></div>
+
+      <div class="search-wrap">
+        <div class="search-inner">
+          <!-- magnifier icon (inline SVG) -->
+          <svg
+            class="search-icon"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="8.5" cy="8.5" r="5.5" />
+            <line x1="13" y1="13" x2="18" y2="18" />
+          </svg>
+          <input
+            id="search-input"
+            type="text"
+            placeholder="検索… (ローマ字 or かな or 漢字)"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <span class="search-count">
+            <strong id="count-num">0</strong> / <span id="count-total">0</span> 件
+          </span>
+        </div>
+        <div class="conversion-hint" id="conversion-hint"></div>
+        <div class="fetch-status" id="fetch-status"></div>
+      </div>
+
+      <div class="grid" id="grid"></div>
+
+      <!-- ── DOM mode demo ──────────────────────────────────────────────────────
+       This section is "pre-existing HTML" — connectDOM() is attached to it
+       from JavaScript without touching the markup itself.
+  ─────────────────────────────────────────────────────────────────────────── -->
+      <div id="dom-demo" hidden>
+        <div class="dom-code">
+          <span class="c-var">filter</span>.<span class="c-key">connectDOM</span>(input,
+          <span class="c-str">'#dom-table'</span>, <span class="c-str">'tbody tr'</span>, {
+          readingAttr: <span class="c-str">'data-reading'</span>,
+          <span class="c-key">// ★ markup に直書きされた読み</span> fetchReading:
+          <span class="c-str">YomiFilter.fetchYomigana</span>,
+          <span class="c-key">// ★ 読みがない行は API 自動取得</span> onFilter: (visible, total)
+          =&gt; { countNum.textContent = visible; }, });
+        </div>
+
+        <table class="dom-table" id="dom-table">
+          <thead>
+            <tr>
+              <th>名称</th>
+              <th>種別</th>
+              <th>所在地</th>
+            </tr>
+          </thead>
+          <tbody>
+            <!-- data-reading あり → API 不要 -->
+            <tr data-reading="きんかくじ">
+              <td>金閣寺</td>
+              <td>寺院</td>
+              <td>京都府京都市</td>
+            </tr>
+            <tr data-reading="ふじさん">
+              <td>富士山</td>
+              <td>山岳</td>
+              <td>静岡県・山梨県</td>
+            </tr>
+            <tr data-reading="なりたくうこう">
+              <td>成田空港</td>
+              <td>空港</td>
+              <td>千葉県成田市</td>
+            </tr>
+            <tr data-reading="おおさかじょう">
+              <td>大阪城</td>
+              <td>城郭</td>
+              <td>大阪府大阪市</td>
+            </tr>
+
+            <!-- data-reading なし → YomiFilter.fetchYomigana で自動取得 -->
+            <tr>
+              <td>厳島神社</td>
+              <td>神社</td>
+              <td>広島県廿日市市</td>
+            </tr>
+            <tr>
+              <td>姫路城</td>
+              <td>城郭</td>
+              <td>兵庫県姫路市</td>
+            </tr>
+            <tr>
+              <td>東京スカイツリー</td>
+              <td>電波塔</td>
+              <td>東京都墨田区</td>
+            </tr>
+            <tr>
+              <td>浅草寺</td>
+              <td>寺院</td>
+              <td>東京都台東区</td>
+            </tr>
+            <tr>
+              <td>日光東照宮</td>
+              <td>神社</td>
+              <td>栃木県日光市</td>
+            </tr>
+            <tr>
+              <td>清水寺</td>
+              <td>寺院</td>
+              <td>京都府京都市</td>
+            </tr>
+            <tr>
+              <td>沖縄美ら海水族館</td>
+              <td>水族館</td>
+              <td>沖縄県国頭郡本部町</td>
+            </tr>
+            <tr>
+              <td>伏見稲荷大社</td>
+              <td>神社</td>
+              <td>京都府京都市</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Selected item bar -->
+    <div class="selection-bar" id="selection-bar">
+      <span>選択中: <strong id="selected-label">—</strong></span>
+      <button id="clear-btn">解除</button>
+    </div>
+
+    <script src="src/yomi-filter.js?v=3"></script>
+    <script src="src/data.js"></script>
+    <script>
+      // ── Reading cache (localStorage) ─────────────────────────────────────────────
+      const CACHE_KEY = 'migemo-reading-cache-v1'
+      const readings = new Map() // label → hiragana reading
+
+      function loadReadingCache() {
+        try {
+          const saved = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}')
+          for (const [k, v] of Object.entries(saved)) readings.set(k, v)
+        } catch (_) {}
+      }
+
+      function saveReadingCache() {
+        localStorage.setItem(CACHE_KEY, JSON.stringify(Object.fromEntries(readings)))
+      }
+
+      // ── Prefetch readings for the given dataset ───────────────────────────────────
+      // Items that already have p.reading are skipped (no API needed).
+      let _fetchDone = 0,
+        _fetchTotal = 0
+
+      function setFetchStatus(done, total) {
+        const el = document.getElementById('fetch-status')
+        if (!el) return
+        if (total === 0) {
+          el.className = 'fetch-status'
+          el.innerHTML = ''
+        } else {
+          el.className = 'fetch-status loading'
+          el.innerHTML = `<span class="spinner"></span>よみがな取得中 ${done} / ${total}`
+        }
+      }
+
+      async function prefetchReadings(dataset) {
+        // Skip items that already have a hardcoded reading or are cached
+        const missing = dataset.items.filter((p) => !p.reading && !readings.has(p.label))
+        _fetchTotal = missing.length
+        _fetchDone = 0
+        if (_fetchTotal === 0) return
+
+        setFetchStatus(0, _fetchTotal)
+
+        // 全件並列リクエスト — gtx クライアントはレート制限が緩いので問題なし
+        await Promise.allSettled(
+          missing.map(async (p) => {
+            try {
+              const r = await YomiFilter.fetchYomigana(p.label)
+              if (r) readings.set(p.label, r)
+            } catch (e) {
+              console.warn('読み取得失敗:', p.label, e)
+            }
+            _fetchDone++
+            setFetchStatus(_fetchDone, _fetchTotal)
+            filterCards(input.value.trim()) // 読みが届いたらフィルターだけ更新
+          })
+        )
+
+        saveReadingCache()
+        setFetchStatus(0, 0) // 完了 → インジケータ消去
+      }
+
+      // ── Setup ────────────────────────────────────────────────────────────────────
+      loadReadingCache()
+      const filter = new YomiFilter()
+      const grid = document.getElementById('grid')
+      const input = document.getElementById('search-input')
+      const countNum = document.getElementById('count-num')
+      const countTotal = document.getElementById('count-total')
+      const hint = document.getElementById('conversion-hint')
+      const selBar = document.getElementById('selection-bar')
+      const selLabel = document.getElementById('selected-label')
+      const clearBtn = document.getElementById('clear-btn')
+      const tabsEl = document.getElementById('tabs')
+
+      let selected = null
+      let currentDataset = DATASETS[0]
+
+      // ── Build tab buttons ─────────────────────────────────────────────────────────
+      DATASETS.forEach((ds, i) => {
+        const btn = document.createElement('button')
+        btn.className = 'tab' + (i === 0 ? ' active' : '')
+        btn.textContent = ds.name
+        btn.dataset.idx = i
+        tabsEl.appendChild(btn)
+      })
+
+      // DOM demo tab — separate from DATASETS; handled with connectDOM()
+      const domTabBtn = document.createElement('button')
+      domTabBtn.className = 'tab'
+      domTabBtn.textContent = 'HTMLテーブル'
+      domTabBtn.dataset.mode = 'dom'
+      tabsEl.appendChild(domTabBtn)
+
+      // ── DOM mode state ─────────────────────────────────────────────────────────────
+      const domDemo = document.getElementById('dom-demo')
+      let domCtrl = null // connectDOM() controller when DOM tab is active
+
+      /** Activate the DOM demo tab: connect filter to the pre-rendered table. */
+      function activateDOMMode() {
+        grid.hidden = true
+        domDemo.hidden = false
+        hint.innerHTML = ''
+
+        // Wrap YomiFilter.fetchYomigana with a simple in-flight spinner
+        let inFlight = 0
+        const fetchWithStatus = async (text) => {
+          if (++inFlight === 1) setFetchStatus(0, 1) // show spinner
+          try {
+            return await YomiFilter.fetchYomigana(text)
+          } finally {
+            if (--inFlight === 0) setFetchStatus(0, 0)
+          }
+        }
+
+        const totalRows = document.querySelectorAll('#dom-table tbody tr').length
+        countTotal.textContent = totalRows
+
+        domCtrl = filter.connectDOM(input, '#dom-table', 'tbody tr', {
+          readingAttr: 'data-reading',
+          fetchReading: fetchWithStatus,
+          onFilter(visible, total) {
+            countNum.textContent = visible
+            countTotal.textContent = total
+          },
+        })
+      }
+
+      /** Deactivate DOM mode: reset rows, disconnect, restore grid. */
+      function deactivateDOMMode() {
+        if (!domCtrl) return
+        domCtrl.filter('') // show all rows before hiding section
+        domCtrl.disconnect()
+        domCtrl = null
+        domDemo.hidden = true
+        grid.hidden = false
+        setFetchStatus(0, 0)
+      }
+
+      tabsEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.tab')
+        if (!btn) return
+
+        // ── DOM demo tab ──────────────────────────────────────────────────────────
+        if (btn.dataset.mode === 'dom') {
+          if (domCtrl) return // already active
+          deactivateDOMMode() // no-op if not active, but resets grid visibility
+          tabsEl.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'))
+          btn.classList.add('active')
+          currentDataset = null
+          input.value = ''
+          selected = null
+          selBar.classList.remove('visible')
+          activateDOMMode()
+          return
+        }
+
+        // ── Data tab ──────────────────────────────────────────────────────────────
+        const idx = Number(btn.dataset.idx)
+        if (DATASETS[idx] === currentDataset) return
+
+        deactivateDOMMode() // no-op if DOM mode wasn't active
+        currentDataset = DATASETS[idx]
+        tabsEl.querySelectorAll('.tab').forEach((b, i) => b.classList.toggle('active', i === idx))
+        input.value = ''
+        hint.innerHTML = ''
+        selected = null
+        selBar.classList.remove('visible')
+        buildCards()
+        filterCards('')
+        prefetchReadings(currentDataset)
+      })
+
+      // ── Utilities ────────────────────────────────────────────────────────────────
+      function escHtml(str) {
+        return str
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+      }
+
+      /** Wrap the first occurrence of `query` in `text` with <mark>. */
+      function hlSub(text, query) {
+        if (!query) return escHtml(text)
+        const lc = text.toLowerCase()
+        const lq = query.toLowerCase()
+        const idx = lc.indexOf(lq)
+        if (idx === -1) return escHtml(text)
+        return (
+          escHtml(text.slice(0, idx)) +
+          '<mark>' +
+          escHtml(text.slice(idx, idx + query.length)) +
+          '</mark>' +
+          escHtml(text.slice(idx + query.length))
+        )
+      }
+
+      // ── Keyboard navigation helpers ───────────────────────────────────────────────
+      function getCards() {
+        return [...grid.querySelectorAll('.card:not([hidden])')]
+      }
+
+      function focusCard(idx) {
+        const cards = getCards()
+        if (idx < 0) {
+          input.focus()
+          return
+        }
+        if (idx >= cards.length) {
+          input.focus()
+          return
+        }
+        cards[idx].focus()
+      }
+
+      // ── Render: build cards once per dataset ────────────────────────────────────
+      function buildCards() {
+        const items = currentDataset.items
+        const headerHtml = `
+          <div class="s-list-header">
+            <div>名称 / よみがな</div>
+            <div>詳細・補足</div>
+            <div style="text-align: right;">一致判定</div>
+          </div>`
+
+        grid.innerHTML =
+          headerHtml +
+          items
+            .map((p) => {
+              const reading = p.reading || readings.get(p.label) || ''
+              const displayReading = reading.split(' ')[0]
+              const pending = !p.reading && !readings.has(p.label)
+              const readingHtml = pending
+                ? '<span class="card-reading pending">取得中…</span>'
+                : escHtml(displayReading)
+              return `
+        <div class="card${selected === p.label ? ' selected' : ''}"
+             tabindex="-1"
+             data-label="${escHtml(p.label)}">
+          <div class="card-col-main">
+            <div class="card-label">${escHtml(p.label)}</div>
+            <div class="card-reading">${readingHtml}</div>
+          </div>
+          <div class="card-col-sub">
+            ${p.sub ? `<div class="card-sub">${escHtml(p.sub)}</div>` : ''}
+          </div>
+          <div class="card-col-meta">
+            <span class="card-badge"></span>
+            <div class="card-romaji"></div>
+          </div>
+        </div>`
+            })
+            .join('') + '<div class="empty" hidden></div>'
+      }
+
+      // ── Filter: toggle visibility and update highlights in-place ─────────────────
+      function filterCards(query) {
+        if (!currentDataset) return
+        const items = currentDataset.items
+        const cards = grid.querySelectorAll('.card')
+        const emptyEl = grid.querySelector('.empty')
+        const q = query.toLowerCase()
+        let visibleCount = 0
+
+        // Conversion hint (hidden in quoted mode)
+        const isQuoted = query.startsWith('"') && query.endsWith('"') && query.length > 2
+        if (!isQuoted && query && /^[a-zA-Z]+$/.test(query)) {
+          const kana = romajiToHiragana(query)
+          const romaji = kanaToRomaji(kana || '')
+          hint.innerHTML =
+            `<span>変換:</span>` +
+            `<span class="arrow">→</span>` +
+            `<span class="kana">${escHtml(kana)}</span>` +
+            (romaji
+              ? `<span class="arrow">/ ヨミ照合:</span><span class="romaji-note">${escHtml(romaji)}</span>`
+              : '')
+        } else if (isQuoted) {
+          hint.innerHTML = `<span>完全一致モード</span>`
+        } else {
+          hint.innerHTML = ''
+        }
+
+        cards.forEach((card, i) => {
+          const p = items[i]
+          const reading = p.reading || readings.get(p.label) || ''
+          const result = filter.matchDetail(
+            [p.label, p.sub].filter(Boolean).join(' '),
+            reading,
+            query
+          )
+
+          card.hidden = !result.matched
+          if (!result.matched) return
+          visibleCount++
+
+          const displayReading = reading.split(' ')[0]
+          const pending = !p.reading && !readings.has(p.label)
+
+          const badgeEl = card.querySelector('.card-badge')
+          const labelEl = card.querySelector('.card-label')
+          const readingEl = card.querySelector('.card-reading')
+          const romajiEl = card.querySelector('.card-romaji')
+
+          // Reset to base state
+          badgeEl.className = 'card-badge'
+          badgeEl.textContent = ''
+          labelEl.innerHTML = escHtml(p.label)
+          readingEl.className = 'card-reading'
+          readingEl.innerHTML = pending
+            ? '<span class="card-reading pending">取得中…</span>'
+            : escHtml(displayReading)
+          romajiEl.innerHTML = ''
+
+          switch (result.matchType) {
+            case 'label':
+              labelEl.innerHTML = hlSub(p.label, query)
+              badgeEl.className = 'card-badge badge-direct'
+              badgeEl.textContent = '直接一致'
+              break
+            case 'reading':
+              if (!pending) readingEl.innerHTML = hlSub(displayReading, query)
+              badgeEl.className = 'card-badge badge-direct'
+              badgeEl.textContent = 'かな一致'
+              break
+            case 'kana_query':
+              if (!pending) readingEl.innerHTML = hlSub(displayReading, result.kanaQuery)
+              badgeEl.className = 'card-badge badge-kana'
+              badgeEl.textContent = 'ローマ字→かな'
+              break
+            case 'romaji_reading':
+              romajiEl.innerHTML = hlSub(result.romajiReading, q)
+              badgeEl.className = 'card-badge badge-romaji'
+              badgeEl.textContent = 'ヨミ照合'
+              break
+          }
+        })
+
+        // Empty state & Header visibility
+        const headerEl = grid.querySelector('.s-list-header')
+        if (emptyEl) {
+          const showEmpty = visibleCount === 0 && !!query
+          emptyEl.hidden = !showEmpty
+          if (headerEl) headerEl.hidden = showEmpty
+          if (showEmpty) {
+            emptyEl.innerHTML = `<strong>マッチなし</strong>「${escHtml(query)}」に一致する${escHtml(currentDataset.name)}はありません`
+          }
+        } else if (headerEl) {
+          headerEl.hidden = visibleCount === 0 && !!query
+        }
+
+        countNum.textContent = visibleCount
+        countTotal.textContent = items.length
+      }
+
+      // ── Events ───────────────────────────────────────────────────────────────────
+      input.addEventListener('input', () => filterCards(input.value.trim()))
+
+      grid.addEventListener('click', (e) => {
+        const card = e.target.closest('.card')
+        if (!card) return
+        const lbl = card.dataset.label
+        // Deselect previously selected card
+        if (selected) {
+          const prev = [...grid.querySelectorAll('.card')].find((c) => c.dataset.label === selected)
+          if (prev) prev.classList.remove('selected')
+        }
+        selected = selected === lbl ? null : lbl
+        card.classList.toggle('selected', selected === lbl)
+        selLabel.textContent = selected || '—'
+        selBar.classList.toggle('visible', !!selected)
+      })
+
+      clearBtn.addEventListener('click', () => {
+        if (selected) {
+          const prev = [...grid.querySelectorAll('.card')].find((c) => c.dataset.label === selected)
+          if (prev) prev.classList.remove('selected')
+        }
+        selected = null
+        selBar.classList.remove('visible')
+      })
+
+      // ── Keyboard: input → cards ───────────────────────────────────────────────────
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey)) {
+          const cards = getCards()
+          if (cards.length) {
+            e.preventDefault()
+            cards[0].focus()
+          }
+        }
+      })
+
+      // ── Keyboard: card navigation ─────────────────────────────────────────────────
+      grid.addEventListener('keydown', (e) => {
+        const card = e.target.closest('.card')
+        if (!card) return
+
+        const cards = getCards()
+        const idx = cards.indexOf(card)
+
+        switch (e.key) {
+          // ── Move forward ──────────────────────────────────────────────────────
+          case 'ArrowDown':
+          case 'Tab': {
+            if (e.shiftKey && e.key === 'Tab') break // handled by ArrowUp/Shift+Tab below
+            e.preventDefault()
+            focusCard(idx + 1) // wraps to input when past last card
+            break
+          }
+          // ── Move backward ─────────────────────────────────────────────────────
+          case 'ArrowUp': {
+            e.preventDefault()
+            focusCard(idx - 1) // idx 0 → input
+            break
+          }
+          // ── Shift+Tab: same as ArrowUp ────────────────────────────────────────
+          // (handled in the Tab case guard above, but also caught here for clarity)
+
+          // ── Select ────────────────────────────────────────────────────────────
+          case 'Enter':
+          case ' ': {
+            e.preventDefault()
+            card.click()
+            break
+          }
+          // ── Cancel / back to input ────────────────────────────────────────────
+          case 'Escape': {
+            input.focus()
+            break
+          }
+          // ── Typing while on a card → forward to search input ─────────────────
+          default: {
+            if (e.key === 'Backspace') {
+              e.preventDefault()
+              input.focus()
+              input.value = input.value.slice(0, -1)
+              input.dispatchEvent(new Event('input'))
+            } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+              e.preventDefault()
+              input.focus()
+              input.value += e.key
+              input.dispatchEvent(new Event('input'))
+            }
+          }
+        }
+      })
+
+      // ── Initial render & reading prefetch ────────────────────────────────────────
+      buildCards()
+      filterCards('')
+      input.focus()
+      prefetchReadings(currentDataset)
+    </script>
+  </body>
+</html>
