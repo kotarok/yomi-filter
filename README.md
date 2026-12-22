@@ -3,6 +3,7 @@
 **Japanese-aware incremental search filter for lists and DOM elements.**
 
 ローマ字・かな・漢字のどの入力でも、日本語テキストをインクリメンタルに絞り込むフィルタリングライブラリ。
+デモ: https://kotarok.github.io/yomi-filter/
 
 ```
 "tok"    → 東京都, 栃木県, 鳥取県
